@@ -310,7 +310,32 @@ color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;max-wid
 .m26-state{padding:24px;text-align:center;color:var(--dim);border:1px dashed var(--line);border-radius:12px}
 .m26-dark .m26-state{color:#9AA4B2;border-color:var(--ink-line)}
 .m26-iframe{width:100%;border:0;display:block}
-@media(max-width:480px){.m26-card{padding:12px 13px}.m26-tn{font-size:.84rem}.m26-dark{padding:16px}}
+
+/* botón "cargar más" (solo mobile) */
+.m26-more-wrap{display:none;text-align:center;margin-top:14px}
+.m26-more{appearance:none;border:0;cursor:pointer;font-family:inherit;font-weight:800;font-size:.74rem;letter-spacing:.05em;text-transform:uppercase;color:#fff;background:var(--red);border-radius:10px;padding:11px 22px;transition:background .15s}
+.m26-more:hover{background:#B7001F}
+.m26-more:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.m26-more[hidden]{display:none}
+
+/* carrusel de grupos (solo mobile) */
+.m26-groups-carousel{position:relative}
+.m26-carousel-nav{display:none}
+
+@media(max-width:480px){
+.m26-card{padding:12px 13px}.m26-tn{font-size:.84rem}.m26-dark{padding:16px}
+.m26-cards.is-paged > .m26-card:nth-child(n+5){display:none}
+.m26-cards.is-paged > .m26-card.m26-shown{display:block}
+.m26-more-wrap{display:block}
+.m26-groups-carousel .m26-groups{display:flex;grid-template-columns:none;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 4px;margin:0 -4px}
+.m26-groups-carousel .m26-groups::-webkit-scrollbar{display:none}
+.m26-groups-carousel .m26-grp{flex:0 0 85%;scroll-snap-align:start}
+.m26-carousel-nav{display:flex;align-items:center;justify-content:center;position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;border:0;cursor:pointer;background:rgba(20,24,31,.78);color:#fff;z-index:2;padding:0;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.m26-carousel-nav--prev{left:-4px}
+.m26-carousel-nav--next{right:-4px}
+.m26-carousel-nav[hidden]{display:none}
+.m26-groups-carousel.is-light .m26-carousel-nav{background:rgba(255,255,255,.95);color:var(--ink)}
+}
 </style>
 	<?php
 	return ob_get_clean();
@@ -361,14 +386,31 @@ function m26_match_card( $m ) {
 	return ob_get_clean();
 }
 
-function m26_render_cards( $matches, $empty = '' ) {
+function m26_render_cards( $matches, $empty = '', $paged = false ) {
 	if ( empty( $matches ) ) {
 		return '<div class="m26-state">' . esc_html( $empty ?: __( 'No hay partidos para mostrar todavía.', 'mundial-2026' ) ) . '</div>';
 	}
 	usort( $matches, fn( $a, $b ) => strcmp( $a['utcDate'] ?? '', $b['utcDate'] ?? '' ) );
-	$out = '<div class="m26-cards">';
+
+	// En mobile mostramos máx. 4 por carga; en desktop todos.
+	$paged = $paged && count( $matches ) > 4;
+	$uid = $paged ? 'cards' . wp_rand( 1000, 9999 ) : '';
+	$cls = 'm26-cards' . ( $paged ? ' is-paged' : '' );
+	$id  = $paged ? ' id="' . esc_attr( $uid ) . '"' : '';
+
+	$out = '<div class="' . $cls . '"' . $id . '>';
 	foreach ( $matches as $m ) { $out .= m26_match_card( $m ); }
-	return $out . '</div>';
+	$out .= '</div>';
+
+	if ( $paged ) {
+		$out .= '<div class="m26-more-wrap"><button type="button" class="m26-more" data-target="' . esc_attr( $uid ) . '">' . esc_html__( 'Cargar más', 'mundial-2026' ) . '</button></div>';
+		static $more_js = false;
+		if ( ! $more_js ) {
+			$more_js = true;
+			$out .= '<script>document.addEventListener("click",function(e){var b=e.target.closest(".m26-more");if(!b)return;var w=document.getElementById(b.dataset.target);if(!w)return;var cards=w.querySelectorAll(".m26-card"),added=0;for(var i=4;i<cards.length&&added<4;i++){if(!cards[i].classList.contains("m26-shown")){cards[i].classList.add("m26-shown");added++}}var left=false;for(var j=4;j<cards.length;j++){if(!cards[j].classList.contains("m26-shown")){left=true;break}}if(!left)b.setAttribute("hidden","")});</script>';
+		}
+	}
+	return $out;
 }
 
 /* ============================================================
@@ -387,7 +429,7 @@ function m26_sc_partidos( $atts ) {
 	}
 	usort( $list, fn( $x, $y ) => strcmp( $x['utcDate'] ?? '', $y['utcDate'] ?? '' ) );
 	if ( (int) $a['limite'] > 0 ) { $list = array_slice( $list, 0, (int) $a['limite'] ); }
-	return m26_styles() . '<div class="m26">' . m26_render_cards( $list ) . '</div>';
+	return m26_styles() . '<div class="m26">' . m26_render_cards( $list, '', true ) . '</div>';
 }
 add_shortcode( 'mundial_partidos', 'm26_sc_partidos' );
 
@@ -423,7 +465,7 @@ function m26_sc_calendario( $atts ) {
 	$tabs = ''; $panes = ''; $i = 0;
 	foreach ( $byStage as $st => $list ) {
 		$tabs  .= sprintf( '<button class="m26-tab" role="tab" aria-selected="%s" data-target="%s-%d">%s</button>', $i === 0 ? 'true' : 'false', $uid, $i, esc_html( m26_stage_label( $st ) ) );
-		$panes .= sprintf( '<div class="m26-pane %s" id="%s-%d" role="tabpanel">%s</div>', $i === 0 ? 'on' : '', $uid, $i, m26_render_cards( $list ) );
+		$panes .= sprintf( '<div class="m26-pane %s" id="%s-%d" role="tabpanel">%s</div>', $i === 0 ? 'on' : '', $uid, $i, m26_render_cards( $list, '', true ) );
 		$i++;
 	}
 	$js = '';
@@ -449,16 +491,34 @@ function m26_sc_grupos( $atts ) {
 	if ( empty( $tables ) ) {
 		$inner = '<div class="m26-state">' . esc_html__( 'Las tablas se llenan cuando empieza el torneo (11 de junio).', 'mundial-2026' ) . '</div>';
 	} else {
-		$inner = '<div class="m26-groups' . ( $dark ? '' : ' is-light' ) . '">';
+		$gid = 'grp' . wp_rand( 1000, 9999 );
+		$cards = '';
+		$count = 0;
 		foreach ( $tables as $s ) {
 			$g = $s['group'] ?? '';
 			if ( $want !== '' && strcasecmp( $g, $want ) !== 0 ) { continue; }
-			$inner .= m26_group_card( $s );
+			$cards .= m26_group_card( $s );
+			$count++;
 		}
-		$inner .= '</div>';
+		$groups = '<div class="m26-groups' . ( $dark ? '' : ' is-light' ) . '" id="' . esc_attr( $gid ) . '">' . $cards . '</div>';
+		// Solo activamos carrusel cuando hay más de un grupo (en mobile no tiene sentido para 1).
+		if ( $count > 1 ) {
+			$nav = '<button type="button" class="m26-carousel-nav m26-carousel-nav--prev" data-target="' . esc_attr( $gid ) . '" data-dir="-1" aria-label="' . esc_attr__( 'Anterior', 'mundial-2026' ) . '"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+			$nav .= '<button type="button" class="m26-carousel-nav m26-carousel-nav--next" data-target="' . esc_attr( $gid ) . '" data-dir="1" aria-label="' . esc_attr__( 'Siguiente', 'mundial-2026' ) . '"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+			$inner = '<div class="m26-groups-carousel' . ( $dark ? '' : ' is-light' ) . '">' . $groups . $nav . '</div>';
+		} else {
+			$inner = $groups;
+		}
 	}
 	$wrap = $dark ? '<div class="m26-dark">' . $inner . '</div>' : $inner;
-	return m26_styles() . '<div class="m26">' . $wrap . '</div>';
+
+	$js = '';
+	static $carousel_js = false;
+	if ( ! $carousel_js && ! empty( $tables ) ) {
+		$carousel_js = true;
+		$js = '<script>(function(){document.addEventListener("click",function(e){var b=e.target.closest(".m26-carousel-nav");if(!b)return;var w=document.getElementById(b.dataset.target);if(!w)return;var card=w.querySelector(".m26-grp");if(!card)return;var step=card.getBoundingClientRect().width+12;w.scrollBy({left:step*(+b.dataset.dir||1),behavior:"smooth"})});function sync(w){var prev=document.querySelector(\'.m26-carousel-nav--prev[data-target="\'+w.id+\'"]\'),next=document.querySelector(\'.m26-carousel-nav--next[data-target="\'+w.id+\'"]\');if(!prev||!next)return;var max=w.scrollWidth-w.clientWidth-1;if(max<=0){prev.setAttribute("hidden","");next.setAttribute("hidden","");return}prev.toggleAttribute("hidden",w.scrollLeft<=2);next.toggleAttribute("hidden",w.scrollLeft>=max)}function init(){document.querySelectorAll(".m26-groups-carousel .m26-groups").forEach(function(w){sync(w);if(!w.dataset.m26Bound){w.dataset.m26Bound="1";w.addEventListener("scroll",function(){sync(w)},{passive:true})}})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();window.addEventListener("resize",init);})();</script>';
+	}
+	return m26_styles() . '<div class="m26">' . $wrap . '</div>' . $js;
 }
 add_shortcode( 'mundial_grupos', 'm26_sc_grupos' );
 add_shortcode( 'mundial_posiciones', 'm26_sc_grupos' );
