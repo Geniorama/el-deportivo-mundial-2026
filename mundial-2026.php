@@ -319,7 +319,7 @@ color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;max-wid
 .m26-more[hidden]{display:none}
 
 /* carrusel de grupos (solo mobile) */
-.m26-groups-carousel{position:relative}
+.m26-carousel-controls{display:none}
 .m26-carousel-nav{display:none}
 
 @media(max-width:480px){
@@ -330,11 +330,14 @@ color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;max-wid
 .m26-groups-carousel .m26-groups{display:flex;grid-template-columns:none;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 4px;margin:0 -4px}
 .m26-groups-carousel .m26-groups::-webkit-scrollbar{display:none}
 .m26-groups-carousel .m26-grp{flex:0 0 85%;scroll-snap-align:start}
-.m26-carousel-nav{display:flex;align-items:center;justify-content:center;position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;border:0;cursor:pointer;background:rgba(20,24,31,.78);color:#fff;z-index:2;padding:0;box-shadow:0 2px 6px rgba(0,0,0,.25)}
-.m26-carousel-nav--prev{left:-4px}
-.m26-carousel-nav--next{right:-4px}
+.m26-carousel-controls{display:flex;gap:8px;margin-top:14px;padding:0 4px;justify-content:flex-start}
+.m26-carousel-nav{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:0;cursor:pointer;background:rgba(20,24,31,.85);color:#fff;padding:0;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:background .15s,opacity .15s}
+.m26-carousel-nav:hover{background:#14181F}
+.m26-carousel-nav:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .m26-carousel-nav[hidden]{display:none}
-.m26-groups-carousel.is-light .m26-carousel-nav{background:rgba(255,255,255,.95);color:var(--ink)}
+.m26-carousel-nav[disabled]{opacity:.35;cursor:default}
+.m26-groups-carousel.is-light .m26-carousel-nav{background:#14181F;color:#fff}
+.m26-groups-carousel.is-light .m26-carousel-nav:hover{background:#000}
 }
 </style>
 	<?php
@@ -503,8 +506,10 @@ function m26_sc_grupos( $atts ) {
 		$groups = '<div class="m26-groups' . ( $dark ? '' : ' is-light' ) . '" id="' . esc_attr( $gid ) . '">' . $cards . '</div>';
 		// Solo activamos carrusel cuando hay más de un grupo (en mobile no tiene sentido para 1).
 		if ( $count > 1 ) {
-			$nav = '<button type="button" class="m26-carousel-nav m26-carousel-nav--prev" data-target="' . esc_attr( $gid ) . '" data-dir="-1" aria-label="' . esc_attr__( 'Anterior', 'mundial-2026' ) . '"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+			$nav  = '<div class="m26-carousel-controls">';
+			$nav .= '<button type="button" class="m26-carousel-nav m26-carousel-nav--prev" data-target="' . esc_attr( $gid ) . '" data-dir="-1" aria-label="' . esc_attr__( 'Anterior', 'mundial-2026' ) . '" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
 			$nav .= '<button type="button" class="m26-carousel-nav m26-carousel-nav--next" data-target="' . esc_attr( $gid ) . '" data-dir="1" aria-label="' . esc_attr__( 'Siguiente', 'mundial-2026' ) . '"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+			$nav .= '</div>';
 			$inner = '<div class="m26-groups-carousel' . ( $dark ? '' : ' is-light' ) . '">' . $groups . $nav . '</div>';
 		} else {
 			$inner = $groups;
@@ -516,7 +521,7 @@ function m26_sc_grupos( $atts ) {
 	static $carousel_js = false;
 	if ( ! $carousel_js && ! empty( $tables ) ) {
 		$carousel_js = true;
-		$js = '<script>(function(){document.addEventListener("click",function(e){var b=e.target.closest(".m26-carousel-nav");if(!b)return;var w=document.getElementById(b.dataset.target);if(!w)return;var card=w.querySelector(".m26-grp");if(!card)return;var step=card.getBoundingClientRect().width+12;w.scrollBy({left:step*(+b.dataset.dir||1),behavior:"smooth"})});function sync(w){var prev=document.querySelector(\'.m26-carousel-nav--prev[data-target="\'+w.id+\'"]\'),next=document.querySelector(\'.m26-carousel-nav--next[data-target="\'+w.id+\'"]\');if(!prev||!next)return;var max=w.scrollWidth-w.clientWidth-1;if(max<=0){prev.setAttribute("hidden","");next.setAttribute("hidden","");return}prev.toggleAttribute("hidden",w.scrollLeft<=2);next.toggleAttribute("hidden",w.scrollLeft>=max)}function init(){document.querySelectorAll(".m26-groups-carousel .m26-groups").forEach(function(w){sync(w);if(!w.dataset.m26Bound){w.dataset.m26Bound="1";w.addEventListener("scroll",function(){sync(w)},{passive:true})}})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();window.addEventListener("resize",init);})();</script>';
+		$js = '<script>(function(){document.addEventListener("click",function(e){var b=e.target.closest(".m26-carousel-nav");if(!b||b.disabled)return;var w=document.getElementById(b.dataset.target);if(!w)return;var card=w.querySelector(".m26-grp");if(!card)return;var step=card.getBoundingClientRect().width+12;w.scrollBy({left:step*(+b.dataset.dir||1),behavior:"smooth"})});function sync(w){var prev=document.querySelector(\'.m26-carousel-nav--prev[data-target="\'+w.id+\'"]\'),next=document.querySelector(\'.m26-carousel-nav--next[data-target="\'+w.id+\'"]\');if(!prev||!next)return;var max=w.scrollWidth-w.clientWidth-1;if(max<=0){prev.disabled=true;next.disabled=true;return}prev.disabled=w.scrollLeft<=2;next.disabled=w.scrollLeft>=max}function init(){document.querySelectorAll(".m26-groups-carousel .m26-groups").forEach(function(w){sync(w);if(!w.dataset.m26Bound){w.dataset.m26Bound="1";w.addEventListener("scroll",function(){sync(w)},{passive:true})}})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();window.addEventListener("resize",init);})();</script>';
 	}
 	return m26_styles() . '<div class="m26">' . $wrap . '</div>' . $js;
 }
