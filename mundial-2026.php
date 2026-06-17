@@ -215,7 +215,7 @@ function m26_styles() {
 .m26{--yellow:#FFD100;--co-bg:#FFF8E1;--co-bd:#F4C400;--red:#E4002B;--blue:#0033A0;
 --ink:#13171F;--ink-2:#1C232F;--ink-line:rgba(255,255,255,.10);--paper:#fff;--mist:#F1F2F4;
 --line:#E6E8EC;--gold:#F4B400;--text:#14181F;--dim:#6B7280;
-color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;max-width:920px;margin:0 auto;line-height:1.45}
+color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;width:100%;max-width:100%;margin:0;line-height:1.45}
 .m26 *{box-sizing:border-box}
 .m26 .m26-i{vertical-align:-2px;flex:none}
 
