@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Mundial 2026 — Widgets (El Deportivo)
  * Description:        Fixtures, calendario por fases, grupos, posiciones, resultados, goleadores y contador del Mundial 2026. Solo los componentes de datos (los títulos los pones con tu constructor). Datos de football-data.org (servidor + caché).
- * Version:           3.1.0
+ * Version:           3.2.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            El Deportivo
@@ -12,7 +12,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-define( 'M26_VERSION', '3.1.0' );
+define( 'M26_VERSION', '3.2.0' );
 define( 'M26_API_BASE', 'https://api.football-data.org/v4' );
 define( 'M26_COMP', 'WC' );
 define( 'M26_INAUGURAL', '2026-06-11T20:00:00Z' );
@@ -318,6 +318,24 @@ color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;max-wid
 .m26-more:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .m26-more[hidden]{display:none}
 
+/* filtros del calendario */
+.m26-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:0 0 16px}
+.m26-filters .m26-field{display:flex;flex-direction:column;gap:5px;flex:1 1 150px;min-width:120px}
+.m26-filters label{font-size:.6rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.m26-filters select,.m26-filters input{appearance:none;font-family:inherit;font-size:.84rem;font-weight:600;color:var(--text);background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:9px 11px;width:100%}
+.m26-filters select:focus,.m26-filters input:focus{outline:2px solid var(--blue);outline-offset:1px}
+.m26-filter-reset{appearance:none;border:1px solid var(--line);background:var(--mist);cursor:pointer;font-family:inherit;font-weight:800;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);border-radius:9px;padding:10px 14px;white-space:nowrap}
+.m26-filter-reset:hover{color:var(--text)}
+.m26-filter-reset:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.m26-empty{padding:22px;text-align:center;color:var(--dim);border:1px dashed var(--line);border-radius:12px}
+.m26-empty[hidden]{display:none}
+
+/* paginación del calendario (controlada por JS): 6 en desktop, 4 en mobile, con "Cargar más".
+   Sin JS se muestran todos los partidos y no aparece el botón. */
+.m26-cal.m26-js .m26-more-wrap{display:block}
+.m26-cal.m26-js .m26-cards > .m26-card{display:none}
+.m26-cal.m26-js .m26-cards > .m26-card:not([hidden]){display:block}
+
 /* carrusel de grupos (solo mobile) */
 .m26-carousel-controls{display:none}
 .m26-carousel-nav{display:none}
@@ -375,8 +393,13 @@ function m26_match_card( $m ) {
 	if ( $is_co && get_option( 'm26_co_tv', '' ) ) { $meta[] = '<span>' . m26_icon( 'tv' ) . esc_html( get_option( 'm26_co_tv' ) ) . '</span>'; }
 	if ( ! $finished && isset( $m['utcDate'] ) ) { $meta[] = '<span>' . m26_icon( 'clock' ) . esc_html( m26_time( $m['utcDate'] ) ) . '</span>'; }
 
+	// Atributos para los filtros del calendario (inertes en otros shortcodes).
+	$f_co   = trim( ( ! empty( $home['id'] ) ? m26_team_name( $home ) : '' ) . '|' . ( ! empty( $away['id'] ) ? m26_team_name( $away ) : '' ), '|' );
+	$f_grp  = ! empty( $m['group'] ) ? str_ireplace( 'GROUP_', '', $m['group'] ) : '';
+	$f_date = isset( $m['utcDate'] ) ? wp_date( 'Y-m-d', strtotime( $m['utcDate'] ) ) : '';
+
 	ob_start(); ?>
-	<article class="m26-card <?php echo $is_co ? 'm26-card--co' : ''; ?>">
+	<article class="m26-card <?php echo $is_co ? 'm26-card--co' : ''; ?>" data-co="<?php echo esc_attr( $f_co ); ?>" data-grp="<?php echo esc_attr( $f_grp ); ?>" data-date="<?php echo esc_attr( $f_date ); ?>">
 		<div class="m26-card-head"><?php echo $head_icon . ' ' . esc_html( $head ); // phpcs:ignore ?></div>
 		<div class="m26-fixture">
 			<div class="m26-side"><?php echo m26_badge( $home ); // phpcs:ignore ?><span class="m26-tn"><?php echo esc_html( m26_team_name( $home ) ); ?></span></div>
@@ -464,20 +487,72 @@ function m26_sc_calendario( $atts ) {
 		return ( $ix === false ? 99 : $ix ) <=> ( $iy === false ? 99 : $iy );
 	} );
 
+	// Opciones de los filtros, recopiladas de todos los partidos.
+	$teams = array(); $groups = array(); $dates = array();
+	foreach ( $matches as $m ) {
+		foreach ( array( 'homeTeam', 'awayTeam' ) as $k ) {
+			$t = $m[ $k ] ?? array();
+			if ( ! empty( $t['id'] ) ) { $teams[ m26_team_name( $t ) ] = true; }
+		}
+		if ( ! empty( $m['group'] ) ) { $groups[ str_ireplace( 'GROUP_', '', $m['group'] ) ] = true; }
+		if ( ! empty( $m['utcDate'] ) ) { $dates[] = wp_date( 'Y-m-d', strtotime( $m['utcDate'] ) ); }
+	}
+	ksort( $teams ); ksort( $groups );
+	$dmin = $dates ? ' min="' . esc_attr( min( $dates ) ) . '"' : '';
+	$dmax = $dates ? ' max="' . esc_attr( max( $dates ) ) . '"' : '';
+
 	$uid = 'cal' . wp_rand( 1000, 9999 );
+
+	// Barra de filtros.
+	$filters = '<div class="m26-filters">';
+	if ( $teams ) {
+		$opts = '<option value="">' . esc_html__( 'Todos', 'mundial-2026' ) . '</option>';
+		foreach ( array_keys( $teams ) as $tn ) { $opts .= '<option value="' . esc_attr( $tn ) . '">' . esc_html( $tn ) . '</option>'; }
+		$filters .= '<div class="m26-field"><label for="' . esc_attr( $uid ) . '-co">' . esc_html__( 'País', 'mundial-2026' ) . '</label><select id="' . esc_attr( $uid ) . '-co" class="m26-filter m26-f-co">' . $opts . '</select></div>'; // phpcs:ignore
+	}
+	if ( $groups ) {
+		$opts = '<option value="">' . esc_html__( 'Todos', 'mundial-2026' ) . '</option>';
+		foreach ( array_keys( $groups ) as $g ) { $opts .= '<option value="' . esc_attr( $g ) . '">' . esc_html( 'Grupo ' . $g ) . '</option>'; }
+		$filters .= '<div class="m26-field"><label for="' . esc_attr( $uid ) . '-grp">' . esc_html__( 'Grupo', 'mundial-2026' ) . '</label><select id="' . esc_attr( $uid ) . '-grp" class="m26-filter m26-f-grp">' . $opts . '</select></div>'; // phpcs:ignore
+	}
+	$filters .= '<div class="m26-field"><label for="' . esc_attr( $uid ) . '-from">' . esc_html__( 'Desde', 'mundial-2026' ) . '</label><input type="date" id="' . esc_attr( $uid ) . '-from" class="m26-filter m26-f-from"' . $dmin . $dmax . '></div>'; // phpcs:ignore
+	$filters .= '<div class="m26-field"><label for="' . esc_attr( $uid ) . '-to">' . esc_html__( 'Hasta', 'mundial-2026' ) . '</label><input type="date" id="' . esc_attr( $uid ) . '-to" class="m26-filter m26-f-to"' . $dmin . $dmax . '></div>'; // phpcs:ignore
+	$filters .= '<button type="button" class="m26-filter-reset m26-f-reset">' . esc_html__( 'Limpiar', 'mundial-2026' ) . '</button>';
+	$filters .= '</div>';
+
 	$tabs = ''; $panes = ''; $i = 0;
 	foreach ( $byStage as $st => $list ) {
 		$tabs  .= sprintf( '<button class="m26-tab" role="tab" aria-selected="%s" data-target="%s-%d">%s</button>', $i === 0 ? 'true' : 'false', $uid, $i, esc_html( m26_stage_label( $st ) ) );
-		$panes .= sprintf( '<div class="m26-pane %s" id="%s-%d" role="tabpanel">%s</div>', $i === 0 ? 'on' : '', $uid, $i, m26_render_cards( $list, '', true ) );
+		$pane   = m26_render_cards( $list ) // solo la cuadrícula; la paginación la gestiona el JS del calendario
+				. '<div class="m26-empty" hidden>' . esc_html__( 'No hay partidos que coincidan con los filtros.', 'mundial-2026' ) . '</div>'
+				. '<div class="m26-more-wrap"><button type="button" class="m26-more">' . esc_html__( 'Cargar más', 'mundial-2026' ) . '</button></div>';
+		$panes .= sprintf( '<div class="m26-pane %s" id="%s-%d" role="tabpanel">%s</div>', $i === 0 ? 'on' : '', $uid, $i, $pane );
 		$i++;
 	}
+
+	// JS único: pestañas + filtros (país/grupo/fechas) + paginación (6 desktop / 4 mobile).
 	$js = '';
-	static $js_once = false;
-	if ( ! $js_once ) {
-		$js_once = true;
-		$js = '<script>document.addEventListener("click",function(e){var t=e.target.closest(".m26-tab");if(!t)return;var w=t.closest(".m26-cal");w.querySelectorAll(".m26-tab").forEach(function(b){b.setAttribute("aria-selected","false")});t.setAttribute("aria-selected","true");w.querySelectorAll(".m26-pane").forEach(function(p){p.classList.remove("on")});var pane=w.querySelector("#"+t.dataset.target);if(pane)pane.classList.add("on")});</script>';
+	static $cal_js = false;
+	if ( ! $cal_js ) {
+		$cal_js = true;
+		$js = '<script>(function(){'
+			. 'function ps(){return window.matchMedia("(max-width:480px)").matches?4:6;}'
+			. 'function flt(c){function v(s){var e=c.querySelector(s);return e?e.value:"";}return{co:v(".m26-f-co"),grp:v(".m26-f-grp"),from:v(".m26-f-from"),to:v(".m26-f-to")};}'
+			. 'function ok(el,f){if(f.co&&(el.getAttribute("data-co")||"").split("|").indexOf(f.co)<0)return false;if(f.grp&&(el.getAttribute("data-grp")||"")!==f.grp)return false;var d=el.getAttribute("data-date")||"";if(f.from&&d&&d<f.from)return false;if(f.to&&d&&d>f.to)return false;return true;}'
+			. 'function draw(c){var p=c.querySelector(".m26-pane.on");if(!p)return;var f=flt(c),lim=parseInt(p.getAttribute("data-rev")||ps(),10),sh=0,mt=0;p.querySelectorAll(".m26-card").forEach(function(el){if(ok(el,f)){mt++;if(sh<lim){el.hidden=false;sh++;}else{el.hidden=true;}}else{el.hidden=true;}});var b=p.querySelector(".m26-more");if(b)b.hidden=mt<=sh;var em=p.querySelector(".m26-empty");if(em)em.hidden=mt>0;}'
+			. 'function rst(c){c.querySelectorAll(".m26-pane").forEach(function(p){p.setAttribute("data-rev",ps());});}'
+			. 'document.addEventListener("click",function(e){'
+			.   'var t=e.target.closest(".m26-tab");if(t){var c=t.closest(".m26-cal");c.querySelectorAll(".m26-tab").forEach(function(b){b.setAttribute("aria-selected","false");});t.setAttribute("aria-selected","true");c.querySelectorAll(".m26-pane").forEach(function(p){p.classList.remove("on");});var pn=document.getElementById(t.dataset.target);if(pn){pn.classList.add("on");pn.setAttribute("data-rev",ps());}draw(c);return;}'
+			.   'var m=e.target.closest(".m26-more");if(m){var pn=m.closest(".m26-pane"),c=m.closest(".m26-cal");if(pn&&c){pn.setAttribute("data-rev",parseInt(pn.getAttribute("data-rev")||ps(),10)+ps());draw(c);}return;}'
+			.   'var r=e.target.closest(".m26-f-reset");if(r){var c=r.closest(".m26-cal");if(c){c.querySelectorAll(".m26-filter").forEach(function(i){i.value="";});rst(c);draw(c);}return;}'
+			. '});'
+			. 'function onf(e){var i=e.target.closest(".m26-filter");if(!i)return;var c=i.closest(".m26-cal");if(!c)return;rst(c);draw(c);}'
+			. 'document.addEventListener("change",onf);document.addEventListener("input",onf);'
+			. 'function boot(){document.querySelectorAll(".m26-cal").forEach(function(c){c.classList.add("m26-js");rst(c);draw(c);});}'
+			. 'if(document.readyState!=="loading"){boot();}else{document.addEventListener("DOMContentLoaded",boot);}'
+			. '})();</script>';
 	}
-	return m26_styles() . '<div class="m26"><div class="m26-cal"><div class="m26-tabs" role="tablist">' . $tabs . '</div>' . $panes . '</div></div>' . $js;
+	return m26_styles() . '<div class="m26"><div class="m26-cal">' . $filters . '<div class="m26-tabs" role="tablist">' . $tabs . '</div>' . $panes . '</div></div>' . $js;
 }
 add_shortcode( 'mundial_calendario', 'm26_sc_calendario' );
 

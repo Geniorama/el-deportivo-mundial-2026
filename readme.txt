@@ -1,6 +1,6 @@
 === Mundial 2026 — Widgets (El Deportivo) ===
 Requiere WordPress 5.8+ · PHP 7.4+ · Licencia GPLv2+
-Versión 2.0.0
+Versión 3.2.0
 
 Partidos, calendario por fases, grupos, posiciones, resultados, goleadores
 (Bota de Oro) y contador del Mundial 2026, con la identidad visual de El
@@ -31,6 +31,8 @@ Embebido directo: https://TU-SITIO.com/?m26_embed=grupos
 - Verifica que tu token tenga acceso al torneo WC.
 
 == Changelog ==
+= 3.2.0 = [mundial_calendario]: filtros por país, grupo y fechas; paginación con
+          "Cargar más" (6 partidos en desktop, 4 en mobile).
 = 2.0.0 = Tema El Deportivo; widgets de calendario por fases, goleadores y contador;
           resaltado automático de Colombia; iframe ampliado.
 = 1.0.0 = Versión inicial.
